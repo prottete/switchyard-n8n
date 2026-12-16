@@ -1,0 +1,139 @@
+{
+  "name": "Switchyard | Local findings triage",
+  "active": false,
+  "nodes": [
+    {
+      "id": "f7e8b641-6879-49c3-bdb2-a9cfa76033b0",
+      "name": "Run sample",
+      "parameters": {},
+      "position": [
+        0,
+        200
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1
+    },
+    {
+      "id": "f7e8b641-6879-49c3-bdb2-a9cfa76033b1",
+      "name": "Load findings",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const batch = [\n  {\n    \"id\": \"auth-64d35011378fb470\",\n    \"source\": \"eventloom\",\n    \"severity\": \"high\",\n    \"summary\": \"Account 140f72e24cc6 reached 3 denials in 300s at 2026-01-01 09:04:00 UTC. An acceptance followed within the same window.\"\n  },\n  {\n    \"id\": \"auth-a454d416afaa2cc0\",\n    \"source\": \"eventloom\",\n    \"severity\": \"medium\",\n    \"summary\": \"Account 404fb3b38b98 reached 3 denials in 300s at 2026-01-01 09:07:00 UTC.\"\n  },\n  {\n    \"id\": \"7b052421155ecb05-cpu-8\",\n    \"source\": \"kernelscope\",\n    \"severity\": \"high\",\n    \"summary\": \"CPU above or at 85% for 5 samples. Peak 98%.\"\n  },\n  {\n    \"id\": \"7b052421155ecb05-cpu-29\",\n    \"source\": \"kernelscope\",\n    \"severity\": \"medium\",\n    \"summary\": \"CPU above or at 85% for 3 samples. Peak 92%.\"\n  },\n  {\n    \"id\": \"7b052421155ecb05-memory-41\",\n    \"source\": \"kernelscope\",\n    \"severity\": \"high\",\n    \"summary\": \"MEMORY above or at 85% for 7 samples. Peak 95%.\"\n  },\n  {\n    \"id\": \"auth-64d35011378fb470\",\n    \"source\": \"eventloom\",\n    \"severity\": \"high\",\n    \"summary\": \"Account 140f72e24cc6 reached 3 denials in 300s at 2026-01-01 09:04:00 UTC. An acceptance followed within the same window.\"\n  }\n];\nreturn [{json: {batch}}];"
+      },
+      "position": [
+        240,
+        200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "notesInFlow": true,
+      "notes": "Replace only this node to use a different data source."
+    },
+    {
+      "id": "f7e8b641-6879-49c3-bdb2-a9cfa76033b2",
+      "name": "Validate and group",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function classify(rows) {\n  const groups = new Map();\n  const invalid = [];\n  const token = /^[a-zA-Z0-9._-]{1,96}$/;\n  for (const [index, row] of rows.entries()) {\n    const valid = row && typeof row === \"object\" && !Array.isArray(row)\n      && Object.keys(row).sort().join(\",\") === \"id,severity,source,summary\"\n      && typeof row.id === \"string\" && token.test(row.id)\n      && [\"eventloom\", \"kernelscope\"].includes(row.source)\n      && [\"high\", \"medium\", \"low\"].includes(row.severity)\n      && typeof row.summary === \"string\" && row.summary.trim() && row.summary.length <= 500;\n    if (!valid) {\n      invalid.push({ lane: \"quarantine\", index, reason: \"Invalid fields\" });\n      continue;\n    }\n    const key = row.source + \":\" + row.id;\n    if (!groups.has(key)) groups.set(key, []);\n    groups.get(key).push(row);\n  }\n  const result = [];\n  for (const [key, members] of groups) {\n    const first = members[0];\n    const count = members.length;\n    if (members.some(r => r.severity !== first.severity || r.summary !== first.summary)) {\n      result.push({ lane: \"quarantine\", key, count, reason: \"Conflicting evidence\" });\n    } else {\n      const lane = first.severity === \"high\" ? \"review\" : \"digest\";\n      result.push({ lane, key, count, severity: first.severity, summary: first.summary });\n    }\n  }\n  return result.concat(invalid);\n}\nconst data = $input.first().json.batch;\nif (!Array.isArray(data)) throw new Error(\"Expected batch array\");\nreturn [{json: {groups: classify(data)}}];"
+      },
+      "position": [
+        500,
+        200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "f7e8b641-6879-49c3-bdb2-a9cfa76033b3",
+      "name": "Human review",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function collect(rows, lane) {\n  const entries = rows.filter(row => row.lane === lane);\n  return { lane, unique: entries.length, received: entries.reduce((n, x) => n + (x.count || 1), 0), entries };\n}\nreturn [{json: collect($input.first().json.groups, \"review\")}];"
+      },
+      "position": [
+        800,
+        0
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "f7e8b641-6879-49c3-bdb2-a9cfa76033b4",
+      "name": "Daily digest",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function collect(rows, lane) {\n  const entries = rows.filter(row => row.lane === lane);\n  return { lane, unique: entries.length, received: entries.reduce((n, x) => n + (x.count || 1), 0), entries };\n}\nreturn [{json: collect($input.first().json.groups, \"digest\")}];"
+      },
+      "position": [
+        800,
+        200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "f7e8b641-6879-49c3-bdb2-a9cfa76033b5",
+      "name": "Quarantine",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function collect(rows, lane) {\n  const entries = rows.filter(row => row.lane === lane);\n  return { lane, unique: entries.length, received: entries.reduce((n, x) => n + (x.count || 1), 0), entries };\n}\nreturn [{json: collect($input.first().json.groups, \"quarantine\")}];"
+      },
+      "position": [
+        800,
+        400
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    }
+  ],
+  "connections": {
+    "Run sample": {
+      "main": [
+        [
+          {
+            "node": "Load findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load findings": {
+      "main": [
+        [
+          {
+            "node": "Validate and group",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and group": {
+      "main": [
+        [
+          {
+            "node": "Human review",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Daily digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Quarantine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

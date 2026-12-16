@@ -1,0 +1,57 @@
+[
+  {
+    "lane": "review",
+    "unique": 3,
+    "received": 4,
+    "entries": [
+      {
+        "lane": "review",
+        "key": "eventloom:auth-64d35011378fb470",
+        "count": 2,
+        "severity": "high",
+        "summary": "Account 140f72e24cc6 reached 3 denials in 300s at 2026-01-01 09:04:00 UTC. An acceptance followed within the same window."
+      },
+      {
+        "lane": "review",
+        "key": "kernelscope:7b052421155ecb05-cpu-8",
+        "count": 1,
+        "severity": "high",
+        "summary": "CPU above or at 85% for 5 samples. Peak 98%."
+      },
+      {
+        "lane": "review",
+        "key": "kernelscope:7b052421155ecb05-memory-41",
+        "count": 1,
+        "severity": "high",
+        "summary": "MEMORY above or at 85% for 7 samples. Peak 95%."
+      }
+    ]
+  },
+  {
+    "lane": "digest",
+    "unique": 2,
+    "received": 2,
+    "entries": [
+      {
+        "lane": "digest",
+        "key": "eventloom:auth-a454d416afaa2cc0",
+        "count": 1,
+        "severity": "medium",
+        "summary": "Account 404fb3b38b98 reached 3 denials in 300s at 2026-01-01 09:07:00 UTC."
+      },
+      {
+        "lane": "digest",
+        "key": "kernelscope:7b052421155ecb05-cpu-29",
+        "count": 1,
+        "severity": "medium",
+        "summary": "CPU above or at 85% for 3 samples. Peak 92%."
+      }
+    ]
+  },
+  {
+    "lane": "quarantine",
+    "unique": 0,
+    "received": 0,
+    "entries": []
+  }
+]
